@@ -1,5 +1,11 @@
 # Hearth and Haul project instructions
 
+## Reviewed portfolio pillars
+
+Use Athena’s [Portfolio Pillars](https://github.com/Herbertofury/Athena/blob/main/guidance/PORTFOLIO_PILLARS.md) to route the current task. The [common invariants](https://github.com/Herbertofury/Athena/blob/main/guidance/PRODUCT_INVARIANTS.md), all five independent experience checks (Usability, Usefulness, Interactability, Helpfulness, Instant Access), and relevant domain rules apply; keep this repo’s existing policies and pinned snapshots. Read only affected standards at task start and verify the real affected path at closeout, not on every command.
+
+**Local proof:** Minecraft adventure: prove working equipment, progression, saves and discovery in the supported game rather than screenshots alone.
+
 ## Start here
 - Read `docs/STATUS.md`, `docs/ROADMAP.md`, `docs/SOURCE-RECOVERY.md`, current issues and relevant local to-dos before substantive work. Keep this check quick and reuse the resulting context.
 - Keep the current user request first; tackle related authorized to-dos when useful without duplicating another worker or expanding unrelated scope. Mark items complete only after their acceptance checks pass. Canonical rule: https://github.com/Herbertofury/Agent-Foundry/blob/main/PRODUCT_INVARIANTS.md#19-project-to-do-awareness-without-task-drift
@@ -23,7 +29,7 @@ Read `.agents/foundry/AGENTS-adapter.md` for the shared mindset and independent-
 
 ## Mandatory pre-release optimization gate
 
-Before finalizing every release, follow the owner-mandated [Athena zero-loss pre-release optimization standard](https://github.com/Herbertofury/Athena/blob/main/guidance/PRE_RELEASE_OPTIMIZATION.md). Evaluate shrink-anything, fast-anything and rust-anything using reviewed pinned tools in isolated worktrees; run applicable passes, compare equivalent complete workloads, keep only independently verified improvements, restore rejected changes, and record per-tool evidence or explicit inapplicability/blockers. Never weaken tests, delete required content, force a Rust rewrite or regress functionality, quality, portability, compatibility, security or protected performance metrics. Data/documentation-only releases and existing native Rust paths require honest applicability decisions, not artificial ports. Existing local and pinned governance requirements remain intact.
+Before finalizing every release, follow the owner-mandated [Athena zero-loss pre-release optimization standard](https://github.com/Herbertofury/Athena/blob/main/guidance/PRE_RELEASE_OPTIMIZATION.md). Evaluate the assessments named in that canonical standard where each applies using reviewed pinned tools in isolated worktrees; run applicable passes, compare equivalent complete workloads, keep only independently verified improvements, restore rejected changes, and record per-tool evidence or explicit inapplicability/blockers. Never weaken tests, delete required content, force a Rust rewrite or regress functionality, quality, portability, compatibility, security or protected performance metrics. Data/documentation-only releases and existing native Rust paths require honest applicability decisions, not artificial ports. Existing local and pinned governance requirements remain intact.
 
 ## Mandatory CLI-first / non-interruptive execution
 
