@@ -57,3 +57,18 @@ Historical validation material is treated as evidence, not as newly reproduced t
 ## Publication rule
 
 Private storage identifiers and private links are intentionally not included in public repository documentation.
+
+## Reproduce the source identity check
+
+The source ZIP is currently not a tracked repository file or a public release asset. The historical identity above is the recovery target, not evidence of a newly obtained or compiled source tree. Retrieve the exact archive from the owner's authorized recovery storage before implementation; do not substitute a similarly named build.
+
+Run the read-only auditor against the exact recovered source archive:
+
+```console
+python tools/verify_recovered_source.py "path/to/Backpacks-2.0.2.4-FINAL-SOURCE.zip"
+python -m unittest discover -s tests -p "test_*.py" -v
+```
+
+The first command requires the exact 3,197,981-byte source ZIP and pinned SHA-256, as a regular file rather than a named pipe, special file, or symbolic link. It verifies every member without extracting or executing anything, refuses inconsistent or unsafe member identities, and lists Java/Gradle/resource and potential notice entries. Keep its report privately until paths and notices are reviewed. A successful audit is only an archive identity/member receipt: it does not certify a reproducible build, licensing for public redistribution, retained creature variants, native gameplay, or an installable release. The unit suite uses synthetic ZIPs and never needs the historical source.
+
+Next acceptance in [issue #1](https://github.com/Herbertofury/Hearth-and-Haul/issues/1): once the correct source and notices are available, compare audited source files with the prepared clean publication bundle; reproduce the exact Forge/Java build from an isolated approved checkout, retain `sqst_bkpk` registry/save identity, then exercise Warden/Bee/Creaking and storage ownership/persistence before promotion.

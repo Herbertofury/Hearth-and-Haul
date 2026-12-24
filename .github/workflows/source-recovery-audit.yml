@@ -1,0 +1,25 @@
+name: Source recovery audit
+on:
+  pull_request:
+    paths:
+      - 'tools/verify_recovered_source.py'
+      - 'tests/test_verify_recovered_source.py'
+      - 'docs/SOURCE-RECOVERY.md'
+      - '.github/workflows/source-recovery-audit.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic-archive:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+      fail-fast: false
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Reject special inputs, wrong archive identity, unsafe membership and corrupt data
+        run: python -m unittest discover -s tests -p 'test_*.py' -v
