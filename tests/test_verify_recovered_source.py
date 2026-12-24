@@ -124,6 +124,43 @@ class RecoveryArchiveTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Linked or nonregular'):
             audit(fixture([(link, b'elsewhere')]))
 
+    def test_implicit_parent_case_and_portable_components_are_unambiguous(self):
+        for rows in [
+            [('SRC/one.java', b'a'), ('src/two.java', b'b')],
+            [('src/Tree/one.java', b'a'), ('src/tree/two.java', b'b')],
+            [('src/one.java', b'a'), ('SRC/', b'')],
+            [('SRC/', b''), ('src/one.java', b'a')],
+            [('src/child.java', b'a'), ('src', b'b')],
+            [('src', b'a'), ('src/child.java', b'b')],
+            [('dir//', b'')],
+            [('src/NUL.java', b'a')],
+            [('COM¹.java', b'a')],
+            [('LPT9/readme', b'a')],
+            [('CONIN$.txt', b'a')],
+            [('src/AUX .java', b'a')],
+            [('src/filename?.java', b'a')],
+            [('src/filename<.java', b'a')],
+            [('src/control\x01.java', b'a')],
+        ]:
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                audit(fixture(rows))
+
+    def test_explicit_directories_can_confirm_matching_implicit_parents(self):
+        rows = [('src/main/java/Résumé.java', b'class Example {}'),
+                ('src/main/java/', b''), ('src/', b''),
+                ('src/main/java/COM10.java', b'class More {}'), ('src/main/', b'')]
+        for archive_rows in (rows, list(reversed(rows))):
+            with self.subTest(rows=archive_rows):
+                result = audit(fixture(archive_rows))
+                self.assertEqual(result['memberCount'], len(rows))
+                self.assertEqual(result['javaFiles'], 2)
+                self.assertTrue(result['memberIntegrityVerified'])
+                self.assertFalse(result['readyForPublication'])
+                by_path = {entry['path']: entry for entry in result['members']}
+                self.assertEqual(by_path['src/main/java/Résumé.java']['sha256'],
+                                 digest(b'class Example {}'))
+                self.assertTrue(by_path['src/main/java/']['directory'])
+
     def test_corrupt_member_fails_even_with_resealed_archive(self):
         raw = bytearray(fixture([('fixture.txt', b'12345' * 100)]))
         offset = raw.find(b'PK\x03\x04')

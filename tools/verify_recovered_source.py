@@ -16,6 +16,8 @@ HISTORICAL_SOURCE_SHA256 = 'd5798b9031fcf69412d1d1c08ce1a0f562b8cdd68465c11b92cd
 MAX_MEMBER_BYTES = 256 * 1024 * 1024
 MAX_TOTAL_EXPANDED_BYTES = 512 * 1024 * 1024
 MAX_MEMBERS = 20000
+WINDOWS_RESERVED_NAMES = frozenset({'con', 'prn', 'aux', 'nul', 'conin$', 'conout$'}
+                                   | {prefix + digit for prefix in ('com', 'lpt') for digit in '123456789¹²³'})
 
 
 def digest(raw):
@@ -27,10 +29,14 @@ def member_path(info):
     path = info.orig_filename
     if not path or '\0' in path or '\\' in path or path.startswith('/'):
         raise ValueError('Unusable archive member path')
-    raw = path.rstrip('/') if info.is_dir() else path
+    raw = path.removesuffix('/') if info.is_dir() else path
     parts = raw.split('/')
     if any(not part or part in ('.', '..') or ':' in part or part.endswith((' ', '.')) for part in parts):
         raise ValueError('Unsafe or ambiguous archive member path: ' + path)
+    for part in parts:
+        stem = part.split('.', 1)[0].rstrip(' ').casefold()
+        if stem in WINDOWS_RESERVED_NAMES or any(ord(char) < 32 or char in '<>:"|?*' for char in part):
+            raise ValueError('Unsafe or ambiguous archive member path: ' + path)
     mode = (info.external_attr >> 16) & 0xffff
     kind = stat.S_IFMT(mode)
     if kind not in (0, stat.S_IFREG, stat.S_IFDIR):
@@ -47,6 +53,7 @@ def verify(stream, expected_bytes, expected_sha256):
         raise ValueError('Archive length or SHA-256 differs from the exact expected source identity')
     inventory = []
     seen = set()
+    nodes = {}
     total = 0
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
         entries = archive.infolist()
@@ -58,6 +65,20 @@ def verify(stream, expected_bytes, expected_sha256):
             if key in seen:
                 raise ValueError('Duplicate or case-colliding archive member: ' + path)
             seen.add(key)
+            # Register every implicit parent as well as explicit members.
+            # A later explicit directory may confirm the same spelling/type.
+            parts = path.split('/')
+            parent = 0
+            for index, part in enumerate(parts, 1):
+                kind = 'directory' if entry.is_dir() or index < len(parts) else 'file'
+                key = (parent, part.casefold())
+                prior = nodes.get(key)
+                if prior is None:
+                    prior = (part, kind, len(nodes) + 1)
+                    nodes[key] = prior
+                elif prior[:2] != (part, kind):
+                    raise ValueError('Case-aliased or conflicting archive member prefix: ' + path)
+                parent = prior[2]
             if entry.flag_bits & 1:
                 raise ValueError('Encrypted archive member cannot be independently checked: ' + path)
             total += entry.file_size
@@ -69,12 +90,6 @@ def verify(stream, expected_bytes, expected_sha256):
                     sha.update(chunk)
             inventory.append(dict(path=entry.orig_filename, bytes=entry.file_size,
                                   sha256=sha.hexdigest(), directory=entry.is_dir()))
-    # Detect file/child collision independently of directory entry order.
-    files = {row['path'].casefold() for row in inventory if not row['directory']}
-    for path in seen:
-        parts = path.split('/')
-        if any('/'.join(parts[:i]) in files for i in range(1, len(parts))):
-            raise ValueError('File shadows an archive member directory: ' + path)
     names = [row['path'] for row in inventory if not row['directory']]
     return dict(archiveIdentityVerified=True, memberIntegrityVerified=True,
                 archiveBytes=len(raw), archiveSha256=digest(raw), memberCount=len(inventory),
