@@ -104,10 +104,20 @@ class RecoveryArchiveTests(unittest.TestCase):
 
     def test_unsafe_and_colliding_paths_fail_without_extraction(self):
         for rows in [[('../outside.txt', b'a')], [('/rooted', b'a')], [('C:/rooted', b'a')],
-                     [('dir\\file', b'a')], [('dir/file.', b'a')], [('same', b'a'), ('SAME', b'b')],
+                     [('dir/file.', b'a')], [('same', b'a'), ('SAME', b'b')],
                      [('same', b'a'), ('same', b'b')], [('file', b'a'), ('file/child', b'b')], []]:
             with self.subTest(rows=rows), self.assertRaises(ValueError):
                 audit(fixture(rows))
+        # zipfile normalizes host separators when writing (notably on Windows).
+        # Put the literal backslash in both wire-format name fields so this case
+        # actually tests unsafe archive bytes on every host.
+        backslash = fixture([('dir/file', b'a')])
+        self.assertEqual(backslash.count(b'dir/file'), 2)
+        backslash = backslash.replace(b'dir/file', b'dir\\file')
+        with zipfile.ZipFile(io.BytesIO(backslash)) as archive:
+            self.assertEqual(archive.infolist()[0].orig_filename, 'dir\\file')
+        with self.assertRaisesRegex(ValueError, 'Unusable archive member path'):
+            audit(backslash)
         link = zipfile.ZipInfo('linked')
         link.create_system = 3
         link.external_attr = (stat.S_IFLNK | 0o777) << 16
