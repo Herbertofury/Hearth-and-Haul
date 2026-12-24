@@ -1,14 +1,18 @@
 """Synthetic ZIP controls only; the historical Backpacks package is not distributed."""
 import io
+import os
+import tempfile
 import stat
+import subprocess
 import sys
 import unittest
 import warnings
 import zipfile
 import zlib
+from unittest.mock import patch
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
-from verify_recovered_source import verify, digest, HISTORICAL_SOURCE_BYTES, HISTORICAL_SOURCE_SHA256
+from verify_recovered_source import open_regular_archive, verify, digest, HISTORICAL_SOURCE_BYTES, HISTORICAL_SOURCE_SHA256
 
 
 def fixture(rows):
@@ -25,6 +29,57 @@ def audit(raw):
 
 
 class RecoveryArchiveTests(unittest.TestCase):
+    def test_archive_path_must_be_regular_and_descriptor_is_verified(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / 'source.zip'
+            raw = fixture([('source.java', b'fixture')])
+            path.write_bytes(raw)
+            with open_regular_archive(path) as stream:
+                self.assertEqual(verify(stream, len(raw), digest(raw))['memberCount'], 1)
+            with self.assertRaisesRegex(ValueError, 'regular file'):
+                open_regular_archive(Path(root))
+            link = Path(root) / 'linked.zip'
+            try:
+                link.symlink_to(path)
+            except (OSError, NotImplementedError):
+                pass  # Windows runner may lack symlink creation privileges.
+            else:
+                with self.assertRaisesRegex(ValueError, 'regular file'):
+                    open_regular_archive(link)
+            read_fd, write_fd = os.pipe()
+            try:
+                # Simulate a check/open replacement with a real pipe descriptor.
+                raced_fd = os.dup(read_fd)
+                with patch('verify_recovered_source.os.open', return_value=raced_fd) as opened:
+                    with self.assertRaisesRegex(ValueError, 'descriptor is not a regular file'):
+                        open_regular_archive(path)
+                    flags = opened.call_args.args[1]
+                    for flag in ('O_NONBLOCK', 'O_NOFOLLOW'):
+                        if hasattr(os, flag):
+                            self.assertTrue(flags & getattr(os, flag))
+                with self.assertRaises(OSError):
+                    os.fstat(raced_fd)
+            finally:
+                os.close(read_fd)
+                os.close(write_fd)
+
+    @unittest.skipUnless(hasattr(os, 'mkfifo'), 'POSIX named pipe support required')
+    def test_named_fifo_is_rejected_before_open_and_symlink_is_not_followed(self):
+        with tempfile.TemporaryDirectory() as root:
+            fifo = Path(root) / 'source.zip'
+            os.mkfifo(fifo)
+            link = Path(root) / 'link.zip'
+            link.symlink_to(fifo)
+            for path in (fifo, link):
+                with self.subTest(path=path), patch('verify_recovered_source.os.open') as opened:
+                    with self.assertRaisesRegex(ValueError, 'regular file'):
+                        open_regular_archive(path)
+                    opened.assert_not_called()
+                result = subprocess.run([sys.executable, str(Path(__file__).resolve().parents[1] / 'tools' / 'verify_recovered_source.py'), str(path)], capture_output=True, text=True, timeout=3)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn('regular file', result.stderr)
+                self.assertEqual(result.stdout, '')
+
     def test_exact_readback_is_not_build_or_gameplay_proof(self):
         raw = fixture([('build.gradle', b'// fixture'), ('src/main/java/Example.java', b'class Example {}'),
                        ('src/main/resources/empty.json', b'{}'), ('LICENSE.txt', b'fixture notice'), ('empty/', b'')])

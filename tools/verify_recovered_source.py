@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import stat
 import zipfile
@@ -85,12 +86,30 @@ def verify(stream, expected_bytes, expected_sha256):
                 scope='Archive bytes and complete member readback only; no extraction, code execution, redistribution approval, current build or gameplay proof')
 
 
+def open_regular_archive(path):
+    # lstat rejects named pipes, devices and final-component links before open.
+    # Nonblocking and no-follow flags close the POSIX check/open race; validate
+    # the actual descriptor again before giving any bytes to the verifier.
+    if not stat.S_ISREG(path.lstat().st_mode):
+        raise ValueError('Archive input must be a regular file, not a link or special file')
+    flags = os.O_RDONLY | getattr(os, 'O_BINARY', 0) | getattr(os, 'O_NONBLOCK', 0) | getattr(os, 'O_NOFOLLOW', 0)
+    fd = os.open(path, flags)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError('Opened archive descriptor is not a regular file')
+        stream = os.fdopen(fd, 'rb')
+    except BaseException:
+        os.close(fd)
+        raise
+    return stream
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('archive', type=Path)
     args = parser.parse_args()
     try:
-        with args.archive.open('rb') as stream:
+        with open_regular_archive(args.archive) as stream:
             report = verify(stream, HISTORICAL_SOURCE_BYTES, HISTORICAL_SOURCE_SHA256)
     except (OSError, ValueError, zipfile.BadZipFile, RuntimeError, zlib.error) as error:
         parser.exit(1, f'Source audit refused: {error}\n')
